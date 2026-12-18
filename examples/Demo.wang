@@ -1,6 +1,6 @@
 // 最小演示：装一局游戏循环 —— 模块注册、玩家状态机、固定步长、确定性随机、延迟命令。
-// 验证路径：wang run examples\Demo.wang   /   wang test tests\Framework233.test.wang -j 1
-import "../src/Framework233.wang" as fw;
+// 验证路径：wang run examples\Demo.wang   /   wang test tests\Framework.test.wang -j 1
+import "../src/Framework.wang" as fw;
 
 fn main() -> int64 {
     // 1) 模块按优先级启动

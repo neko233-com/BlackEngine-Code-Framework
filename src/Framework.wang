@@ -1,4 +1,4 @@
-// BlackEngine-Code-Framework233 —— 纯 Wang 的游戏代码框架。
+// BlackEngine-Code-Framework —— 纯 Wang 的游戏代码框架。
 // 事件总线 / 模块注册表 / 有限状态机 / 固定步长调度 / 确定性随机 / 延迟命令队列 / ID 池。
 // 约束：无墙钟、无系统随机、无文件与 GPU 访问、无全局可变状态；时间只来自调用方传入的 dt。
 @version("1")

@@ -1,5 +1,5 @@
-// Framework233 单元测试：事件总线、模块注册表、状态机、固定步长、随机、命令队列、ID 池。
-import "../src/Framework233.wang" as fw;
+// Framework 单元测试：事件总线、模块注册表、状态机、固定步长、随机、命令队列、ID 池。
+import "../src/Framework.wang" as fw;
 
 @version("1")
 

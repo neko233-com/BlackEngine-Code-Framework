@@ -1,6 +1,6 @@
-# Framework233 参考
+# Framework 参考
 
-`blackengine-code-framework233` 1.0.0 · 单入口 `src/Framework233.wang` · 纯 Wang，无外部依赖。
+`blackengine-code-framework233` 1.0.0 · 单入口 `src/Framework.wang` · 纯 Wang，无外部依赖。
 
 设计前提：**不碰墙钟、不碰系统随机、不碰文件与 GPU**。所有时间由调用方传 `dt`，所有随机来自 `Rng` 实例，所有共享可变对象是 `class`（引用语义）。这样同一份逻辑能在 native / WebGPU / 微信小游戏三个后端跑出完全一致的结果，也让回放、录像、联机校验可以只交换输入。
 
@@ -129,7 +129,7 @@ fw.IdsNext(ids);   // 复用 a
 
 ```powershell
 $wang = "..\BlackEngine\build\toolchain\wang.exe"
-& $wang check src\Framework233.wang
+& $wang check src\Framework.wang
 & $wang test tests -j 1        # 10 passed
 & $wang run examples\Demo.wang
 ```

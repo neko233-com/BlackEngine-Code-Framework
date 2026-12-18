@@ -5,7 +5,7 @@
 零依赖、零系统调用、零全局状态 —— 同一份代码在 native / WebGPU / 微信小游戏上跑出**逐位一致**的结果。
 
 ```wang
-import "Framework233.wang" as fw;
+import "Framework.wang" as fw;
 
 let reg = fw.RegistryNew();
 fw.RegAdd(reg, "input", 0);
@@ -26,7 +26,7 @@ git clone https://github.com/neko233-com/BlackEngine-Code-Framework233.git
 项目里用相对 import，不打依赖表（Wang 不跨文件导出类型，库内单文件入口）：
 
 ```wang
-import "../BlackEngine-Code-Framework233/src/Framework233.wang" as fw;
+import "../BlackEngine-Code-Framework233/src/Framework.wang" as fw;
 ```
 
 ## 能力
@@ -41,7 +41,7 @@ import "../BlackEngine-Code-Framework233/src/Framework233.wang" as fw;
 | `CmdQueue` | 延迟命令 | 同帧入队帧首 `Drain`，容量超限显式失败 |
 | `Ids` | ID 池 | LIFO 复用，越界/重复释放返回 false |
 
-完整 API 与语义约定见 [`docs/Framework233.md`](docs/Framework233.md)。
+完整 API 与语义约定见 [`docs/Framework.md`](docs/Framework.md)。
 
 ## 边界
 
@@ -51,7 +51,7 @@ import "../BlackEngine-Code-Framework233/src/Framework233.wang" as fw;
 
 ```powershell
 $wang = "..\BlackEngine\build\toolchain\wang.exe"
-& $wang check src\Framework233.wang
+& $wang check src\Framework.wang
 & $wang test tests -j 1              # 10 passed
 & $wang run examples\Demo.wang
 ```
