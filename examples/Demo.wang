@@ -1,0 +1,67 @@
+// 最小演示：装一局游戏循环 —— 模块注册、玩家状态机、固定步长、确定性随机、延迟命令。
+// 验证路径：wang run examples\Demo.wang   /   wang test tests\Framework233.test.wang -j 1
+import "../src/Framework233.wang" as fw;
+
+fn main() -> int64 {
+    // 1) 模块按优先级启动
+    let reg = fw.RegistryNew();
+    fw.RegAdd(reg, "input", 0);
+    fw.RegAdd(reg, "world", 10);
+    fw.RegAdd(reg, "audio", 5);
+    fw.RegStartAll(reg);
+    Io.Println("start order: " + reg.order.Join(","));
+    if (!fw.RegSetEnabled(reg, "audio", true)) {
+        Io.Println("set enabled failed");
+        return 1;
+    }
+
+    // 2) 事件总线：开局播个提示
+    let bus = fw.BusNew(64);
+    let tag = fw.BusSubscribe(bus, "notice", 0);
+    fw.BusEmit(bus, "notice", 1, 0.0, "welcome");
+    Io.Println("notice hits: " + ToString(fw.SubHits(bus, tag)));
+
+    // 3) 玩家状态机：idle -> walk -> run，run 需要是冲刺态(flag 4)且体力>=40
+    let fsm = fw.FsmNew("idle");
+    fw.FsmAddState(fsm, "walk");
+    fw.FsmAddState(fsm, "run");
+    fw.FsmAddTrans(fsm, "idle", "walk", "move");
+    fw.FsmAddTrans(fsm, "walk", "run", "sprint");
+    fw.FsmGuardLast(fsm, 4, 40);
+    fw.FsmFire(fsm, "move", 0, 0);
+    if (!fw.FsmFire(fsm, "sprint", 4, 60)) {
+        Io.Println("sprint rejected");
+        return 1;
+    }
+    Io.Println("state: " + fw.FsmState(fsm));
+
+    // 4) 固定步长：60Hz，帧时给 1/30 就应推 2 步
+    let sched = fw.SchedNew(1.0 / 60.0, 8);
+    let steps = fw.SchedAdvance(sched, 1.0 / 30.0);
+    Io.Println("steps: " + ToString(steps) + " alpha: " + ToString(fw.SchedAlpha(sched)));
+
+    // 5) 确定性随机：同种子同结果，可拿来做暴击判定
+    let rng = fw.RngNew(20261218);
+    var crit: int64 = 0;
+    var i: int64 = 0;
+    while (i < 100) {
+        if (fw.RngChance(rng, 250)) { crit += 1; }
+        i += 1;
+    }
+    Io.Println("crits: " + ToString(crit) + " damage: " + ToString(fw.RngRange(rng, 90, 110)));
+
+    // 6) 延迟命令：tick 内只入队，帧首统一执行
+    let q = fw.CmdQueueNew(16);
+    fw.CmdPush(q, 1, 0, 0, "play-se");
+    fw.CmdPush(q, 2, 3, 0, "spawn");
+    let cmds = fw.CmdDrain(q);
+    Io.Println("cmds: " + ToString(cmds.Len()) + " first: " + cmds.Get(0).s);
+
+    // 7) ID 池：实体复用
+    let ids = fw.IdsNew(1);
+    let e1 = fw.IdsNext(ids);
+    let e2 = fw.IdsNext(ids);
+    fw.IdsRelease(ids, e1);
+    Io.Println("ids: " + ToString(e1) + "," + ToString(e2) + " reuse: " + ToString(fw.IdsNext(ids)));
+    return 0;
+}

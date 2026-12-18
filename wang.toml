@@ -1,0 +1,4 @@
+[package]
+name = "framework233"
+version = "1.0.0"
+entry = "src/Framework233.wang"

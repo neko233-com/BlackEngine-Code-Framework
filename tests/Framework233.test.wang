@@ -1,0 +1,246 @@
+// Framework233 单元测试：事件总线、模块注册表、状态机、固定步长、随机、命令队列、ID 池。
+import "../src/Framework233.wang" as fw;
+
+@version("1")
+
+fn Close(a: float64, b: float64) -> bool {
+    return Math.Abs(a - b) < 0.000001;
+}
+
+@test
+fn version_is_stable() {
+    AssertEq(fw.Version(), "1.0.0");
+}
+
+@test
+fn bus_delivers_in_order_and_counts_hits() {
+    let bus = fw.BusNew(8);
+    let late = fw.BusSubscribe(bus, "hit", 20);
+    let early = fw.BusSubscribe(bus, "hit", 10);
+    let other = fw.BusSubscribe(bus, "idle", 0);
+    AssertEq(fw.BusSubscriberCount(bus, "hit"), 2);
+    AssertEq(fw.BusCount(bus), 3);
+
+    let n = fw.BusEmit(bus, "hit", 7, 0.5, "x");
+    AssertEq(n, 2);
+    AssertEq(fw.SubHits(bus, early), 1);
+    AssertEq(fw.SubHits(bus, late), 1);
+    AssertEq(fw.SubHits(bus, other), 0);
+    AssertEq(fw.BusDelivered(bus), 2);
+    AssertEq(fw.BusLogCount(bus), 1);
+    let ev = fw.BusLogAt(bus, 0);
+    AssertEq(ev.topic, "hit");
+    AssertEq(ev.i, 7);
+    AssertEq(ev.s, "x");
+    Assert(Close(ev.f, 0.5));
+}
+
+@test
+fn bus_unsubscribe_stops_delivery_and_log_ring_drops() {
+    let bus = fw.BusNew(2);
+    let id = fw.BusSubscribe(bus, "t", 0);
+    Assert(fw.BusUnsubscribe(bus, id));
+    Assert(!fw.BusUnsubscribe(bus, id));
+    AssertEq(fw.BusEmit(bus, "t", 0, 0.0, ""), 0);
+    AssertEq(fw.BusSubscriberCount(bus, "t"), 0);
+
+    let a = fw.BusSubscribe(bus, "loop", 0);
+    fw.BusEmit(bus, "loop", 1, 0.0, "one");
+    fw.BusEmit(bus, "loop", 2, 0.0, "two");
+    fw.BusEmit(bus, "loop", 3, 0.0, "three");
+    AssertEq(fw.BusLogCount(bus), 2);
+    AssertEq(fw.BusDropped(bus), 2);
+    AssertEq(fw.BusLogAt(bus, 0).s, "two");
+    AssertEq(fw.BusLogAt(bus, 1).s, "three");
+    AssertEq(fw.BusLogAt(bus, 5).seq, -1);
+    AssertEq(fw.SubHits(bus, a), 3);
+}
+
+@test
+fn registry_starts_by_priority_then_name_and_rejects_duplicates() {
+    let r = fw.RegistryNew();
+    AssertEq(fw.RegAdd(r, "render", 20), 0);
+    AssertEq(fw.RegAdd(r, "audio", 5), 1);
+    AssertEq(fw.RegAdd(r, "input", 5), 2);
+    AssertEq(fw.RegAdd(r, "audio", 1), -1);
+    AssertEq(fw.RegAdd(r, "", 1), -1);
+    AssertEq(fw.RegError(r), "empty module name");
+    AssertEq(fw.RegCount(r), 3);
+
+    AssertEq(fw.RegStartAll(r), 3);
+    AssertEq(fw.RegOrderCount(r), 3);
+    AssertEq(fw.RegOrderAt(r, 0), "audio");
+    AssertEq(fw.RegOrderAt(r, 1), "input");
+    AssertEq(fw.RegOrderAt(r, 2), "render");
+    Assert(fw.RegIsStarted(r, "render"));
+
+    Assert(fw.RegTick(r, "audio"));
+    Assert(fw.RegTick(r, "audio"));
+    AssertEq(fw.RegTickCount(r, "audio"), 2);
+    Assert(fw.RegSetEnabled(r, "audio", false));
+    Assert(!fw.RegTick(r, "audio"));
+    AssertEq(fw.RegTickCount(r, "audio"), 2);
+    Assert(!fw.RegTick(r, "missing"));
+    AssertEq(fw.RegTickCount(r, "missing"), -1);
+
+    AssertEq(fw.RegStopAll(r), 3);
+    Assert(!fw.RegIsStarted(r, "audio"));
+    Assert(!fw.RegTick(r, "audio"));
+}
+
+@test
+fn fsm_transitions_with_guards_and_counters() {
+    let f = fw.FsmNew("idle");
+    AssertEq(fw.FsmState(f), "idle");
+    Assert(fw.FsmAddState(f, "walk"));
+    Assert(fw.FsmAddState(f, "run"));
+    Assert(!fw.FsmAddState(f, "walk"));
+    Assert(!fw.FsmAddState(f, ""));
+
+    AssertEq(fw.FsmAddTrans(f, "idle", "walk", "move"), 0);
+    AssertEq(fw.FsmAddTrans(f, "idle", "nope", "move"), -1);
+    AssertEq(fw.FsmTransCount(f), 1);
+
+    Assert(fw.FsmFire(f, "move", 0, 0));
+    AssertEq(fw.FsmState(f), "walk");
+    AssertEq(fw.FsmEnters(f, "walk"), 1);
+    AssertEq(fw.FsmExits(f, "idle"), 1);
+
+    // 无匹配转移 → rejected
+    Assert(!fw.FsmFire(f, "move", 0, 0));
+    AssertEq(fw.FsmRejected(f), 1);
+    AssertEq(fw.FsmState(f), "walk");
+
+    // 守卫：需要 flag 位 2 且能量 >= 40
+    AssertEq(fw.FsmAddTrans(f, "walk", "run", "sprint"), 1);
+    Assert(fw.FsmGuardLast(f, 4, 40));
+    Assert(!fw.FsmFire(f, "sprint", 0, 100));
+    Assert(!fw.FsmFire(f, "sprint", 4, 10));
+    Assert(fw.FsmFire(f, "sprint", 6, 40));
+    AssertEq(fw.FsmState(f), "run");
+    AssertEq(fw.FsmFired(f), 2);
+
+    fw.FsmTick(f);
+    fw.FsmTick(f);
+    AssertEq(fw.FsmTicks(f, "run"), 2);
+    AssertEq(fw.FsmTicks(f, "walk"), 0);
+    AssertEq(fw.FsmTicks(f, "ghost"), -1);
+    Assert(!fw.FsmGuardLast(fw.FsmNew("a"), 0, 0));
+}
+
+@test
+fn scheduler_fixed_step_accumulator_and_drop() {
+    let s = fw.SchedNew(0.25, 3);
+    Assert(Close(fw.SchedStep(s), 0.25));
+    AssertEq(fw.SchedAdvance(s, 0.1), 0);
+    Assert(Close(fw.SchedAlpha(s), 0.4));
+    AssertEq(fw.SchedAdvance(s, 0.15), 1);
+    Assert(Close(fw.SchedElapsed(s), 0.25));
+    AssertEq(fw.SchedSteps(s), 1);
+
+    let t = fw.SchedNew(0.1, 2);
+    AssertEq(fw.SchedAdvance(t, 0.5), 2);
+    AssertEq(fw.SchedDropped(t), 3);
+    AssertEq(fw.SchedSteps(t), 2);
+
+    // 负 dt 收敛到 0，不倒退
+    AssertEq(fw.SchedAdvance(t, -1.0), 0);
+    fw.SchedReset(t);
+    AssertEq(fw.SchedSteps(t), 0);
+    Assert(Close(fw.SchedAlpha(t), 0.0));
+
+    // 非法 step/maxSteps 回落到 1/60 与 8
+    let d = fw.SchedNew(0.0, 0);
+    Assert(Close(fw.SchedStep(d), 1.0 / 60.0));
+    AssertEq(fw.SchedAdvance(d, 1.0), 8);
+}
+
+@test
+fn rng_is_deterministic_and_bounded() {
+    let a = fw.RngNew(20261218);
+    let b = fw.RngNew(20261218);
+    var i: int64 = 0;
+    while (i < 32) {
+        AssertEq(fw.RngNext(a), fw.RngNext(b));
+        i += 1;
+    }
+    AssertEq(fw.RngCalls(a), 32);
+
+    let c = fw.RngNew(1);
+    var k: int64 = 0;
+    while (k < 200) {
+        let v = fw.RngRange(c, 5, 9);
+        Assert(v >= 5 && v <= 9);
+        k += 1;
+    }
+    AssertEq(fw.RngRange(c, 9, 5) >= 5, true);
+    let f = fw.RngFloat(c);
+    Assert(f >= 0.0 && f < 1.0);
+    Assert(!fw.RngChance(c, 0));
+    Assert(fw.RngChance(c, 1000));
+
+    let xs: List<int64> = List.New();
+    var n: int64 = 0;
+    while (n < 16) { xs.Push(n); n += 1; }
+    fw.RngShuffle(c, xs);
+    let seen: Map<int64, bool> = Map.New();
+    var total: int64 = 0;
+    var mi: int64 = 0;
+    while (mi < xs.Len()) {
+        let v = xs.Get(mi as int32);
+        Assert(!seen.Has(v));
+        seen.Set(v, true);
+        total = total + v;
+        mi += 1;
+    }
+    AssertEq(xs.Len(), 16);
+    AssertEq(total, 120);
+    AssertEq(fw.RngSeed(fw.RngNew(0)), 233);
+}
+
+@test
+fn command_queue_preserves_order_and_capacity() {
+    let q = fw.CmdQueueNew(3);
+    Assert(fw.CmdPush(q, 1, 10, 0, "a"));
+    Assert(fw.CmdPush(q, 2, 20, 0, "b"));
+    Assert(fw.CmdPush(q, 3, 30, 0, "c"));
+    Assert(!fw.CmdPush(q, 4, 40, 0, "d"));
+    AssertEq(fw.CmdCount(q), 3);
+    AssertEq(fw.CmdRejected(q), 1);
+
+    let out = fw.CmdDrain(q);
+    AssertEq(out.Len(), 3);
+    AssertEq(out.Get(0).code, 1);
+    AssertEq(out.Get(1).a, 20);
+    AssertEq(out.Get(2).s, "c");
+    AssertEq(fw.CmdCount(q), 0);
+    AssertEq(fw.CmdDrain(q).Len(), 0);
+}
+
+@test
+fn id_pool_recycles_released_ids() {
+    let ids = fw.IdsNew(100);
+    let a = fw.IdsNext(ids);
+    let b = fw.IdsNext(ids);
+    AssertEq(a, 100);
+    AssertEq(b, 101);
+    AssertEq(fw.IdsLive(ids), 2);
+
+    Assert(fw.IdsRelease(ids, a));
+    Assert(!fw.IdsRelease(ids, a));
+    Assert(!fw.IdsRelease(ids, 999));
+    AssertEq(fw.IdsFreeCount(ids), 1);
+    AssertEq(fw.IdsLive(ids), 1);
+    AssertEq(fw.IdsNext(ids), a);
+    AssertEq(fw.IdsLive(ids), 2);
+    AssertEq(fw.IdsNext(ids), 102);
+}
+
+@test
+fn string_order_helper_is_byte_lexicographic() {
+    Assert(fw.StrLess("a", "b"));
+    Assert(!fw.StrLess("b", "a"));
+    Assert(!fw.StrLess("a", "a"));
+    Assert(fw.StrLess("ab", "b"));
+    Assert(fw.StrLess("A", "a"));
+}

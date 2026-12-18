@@ -1,0 +1,6 @@
+*.exe
+*.pdb
+*.obj
+/build/
+/out/
+.wang-cache/
