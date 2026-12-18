@@ -1,4 +1,4 @@
 [package]
-name = "framework"
+name = "blackengine-code-framework"
 version = "1.0.0"
 entry = "src/Framework.wang"
